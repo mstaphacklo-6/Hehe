@@ -1,0 +1,867 @@
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+-- Cấu hình thời gian (tổng 20s: 5s lên 99% + 15s giữ ở 99%) & key (không mã hóa)
+local LOAD_DURATION = 5
+local WAIT_AT_99 = 15
+local REQUIRED_KEY = "Tonghopbydonghihi"
+local GET_KEY_URL = "https://link4sub.com/vuotkey"
+local SAVED_KEY_FILE = "TongHopHub_SavedKey.txt"
+local MAX_WRONG_ATTEMPTS = 3
+local COOLDOWN_SECONDS = 5
+
+-- Dọn UI cũ nếu có
+for _, guiName in ipairs({ "FullBlackoutLoadingUI", "KeySystemUI", "TongHopHubUI" }) do
+	local oldGui = playerGui:FindFirstChild(guiName)
+	if oldGui then
+		oldGui:Destroy()
+	end
+end
+
+-- Hàm đọc / lưu / xóa key (hỗ trợ file executor + dự phòng trong phiên)
+local function loadSavedKey()
+	if typeof(isfile) == "function" and typeof(readfile) == "function" then
+		local okExists, exists = pcall(isfile, SAVED_KEY_FILE)
+		if okExists and exists then
+			local okRead, content = pcall(readfile, SAVED_KEY_FILE)
+			if okRead and type(content) == "string" then
+				local cleaned = content:match("^%s*(.-)%s*$")
+				if cleaned and cleaned ~= "" then
+					return cleaned
+				end
+			end
+		end
+	end
+
+	local env = (typeof(getgenv) == "function" and getgenv()) or shared
+	if type(env) == "table" and type(env._TongHopSavedKey) == "string" and env._TongHopSavedKey ~= "" then
+		return env._TongHopSavedKey
+	end
+
+	return nil
+end
+
+local function saveKeyValue(keyStr)
+	local env = (typeof(getgenv) == "function" and getgenv()) or shared
+	if type(env) == "table" then
+		env._TongHopSavedKey = keyStr
+	end
+
+	if typeof(writefile) == "function" then
+		pcall(writefile, SAVED_KEY_FILE, keyStr)
+	end
+end
+
+local function clearSavedKey()
+	local env = (typeof(getgenv) == "function" and getgenv()) or shared
+	if type(env) == "table" then
+		env._TongHopSavedKey = nil
+	end
+
+	if typeof(isfile) == "function" and typeof(delfile) == "function" then
+		local okExists, exists = pcall(isfile, SAVED_KEY_FILE)
+		if okExists and exists then
+			pcall(delfile, SAVED_KEY_FILE)
+		end
+	end
+end
+
+-- Bảng màu hiện đại (Dark Glass + Indigo/Cyan Accent)
+local THEME = {
+	Bg = Color3.fromRGB(13, 16, 23),
+	Card = Color3.fromRGB(19, 24, 34),
+	CardAlt = Color3.fromRGB(26, 32, 46),
+	Input = Color3.fromRGB(12, 15, 22),
+	Stroke = Color3.fromRGB(56, 72, 104),
+	Text = Color3.fromRGB(244, 247, 255),
+	SubText = Color3.fromRGB(148, 160, 184),
+	AccentStart = Color3.fromRGB(56, 189, 248),
+	AccentEnd = Color3.fromRGB(129, 140, 248),
+	Success = Color3.fromRGB(52, 211, 153),
+	Warning = Color3.fromRGB(251, 191, 36),
+	Danger = Color3.fromRGB(248, 113, 113),
+}
+
+local function addCorner(parent, radius)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, radius)
+	c.Parent = parent
+	return c
+end
+
+local function addStroke(parent, color, thickness, transparency)
+	local s = Instance.new("UIStroke")
+	s.Color = color or THEME.Stroke
+	s.Thickness = thickness or 1
+	s.Transparency = transparency or 0
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = parent
+	return s
+end
+
+local function addGradient(parent, c0, c1, rotation)
+	local g = Instance.new("UIGradient")
+	g.Color = ColorSequence.new(c0, c1)
+	g.Rotation = rotation or 0
+	g.Parent = parent
+	return g
+end
+
+-- Danh sách 23 script tổng hợp (không mã hóa)
+local scriptsList = {
+	{
+		name = "LongHiHi Hub Blue Lock",
+		run = function()
+			loadstring(game:HttpGet("https://raw.githubusercontent.com/LongHiHiScript/Scripts/refs/heads/main/BlueLock.lua"))()
+		end
+	},
+	{
+		name = "KaiGod BNN Remake By LongHiHi",
+		run = function()
+			loadstring(game:HttpGet("https://raw.githubusercontent.com/LongHiHiScript/Scripts/refs/heads/main/BNNKaiGodRemanke.luau.lua"))()
+		end
+	},
+	{
+		name = "LongHiHi V5 New",
+		run = function()
+			repeat task.wait() until game:IsLoaded() and game:GetService("Players").LocalPlayer
+			getgenv().AutoExecute = true
+			loadstring(game:HttpGet("https://raw.githubusercontent.com/nguyenhuuthanhnhan2k11-ai/Redskidhub/refs/heads/main/longxgen.lua"))()
+		end
+	},
+	{
+		name = "Script Fork Venyx Hub (Key: LONGHIHIX-4GJ0-4FQ9-BF17-J4FC)",
+		run = function()
+			if setclipboard then
+				pcall(setclipboard, "LONGHIHIX-4GJ0-4FQ9-BF17-J4FC")
+			end
+			loadstring(game:HttpGet("https://raw.githubusercontent.com/LongHiHiScript/ForkHub/refs/heads/main/VenyxFork.lua.txt"))()
+		end
+	},
+	{
+		name = "LongHiHi Hub Steal An Egg True V2",
+		run = function()
+			loadstring(game:HttpGet("https://raw.githubusercontent.com/LongHiHiScript/StealAnEgg/refs/heads/main/MainTrueV2.lua.txt"))()
+		end
+	},
+	{
+		name = "Main Strawberry Hub Blox Fruit",
+		run = function()
+			_G.Version = "Beta"
+			loadstring(game:HttpGet("https://raw.githubusercontent.com/LongHiHiScript/Main-StrawberryHub/refs/heads/main/BloxKidMain.lua"))()
+		end
+	},
+	{
+		name = "Main Cheem Hub Redz",
+		run = function()
+			loadstring(game:HttpGet("https://raw.githubusercontent.com/Dev-Meoz/LuaCyder-Meoz/refs/heads/main/BF-CheemRedz.lua"))()
+		end
+	},
+	{
+		name = "Main Cheem Hub Banana",
+		run = function()
+			loadstring(game:HttpGet("https://raw.githubusercontent.com/Dev-Meoz/LuaCyder-Meoz/refs/heads/main/BF-CheemBanana.lua"))()
+		end
+	},
+	{
+		name = "Main Banana-Cat Hub V2",
+		run = function()
+			loadstring(game:HttpGet("https://raw.githubusercontent.com/LongHiHiScript/LongHiHiXThanhDuyHub/refs/heads/main/Banana-CatHubV2"))()
+		end
+	},
+	{
+		name = "Main Strawberry Hub GaG2",
+		run = function()
+			loadstring(game:HttpGet("https://raw.githubusercontent.com/LongHiHiScript/Strawberry-Hub/refs/heads/main/Main-GaG2.luau.txt"))()
+		end
+	},
+	{
+		name = "Main LongHiHi Hub V4.5.1 (New)",
+		run = function()
+			loadstring(game:HttpGet("https://raw.githubusercontent.com/longhihilonghihi-hub/Devs-LongHiHiV4.5.1/refs/heads/main/Main.TxT.Luau"))()
+		end
+	},
+	{
+		name = "Main Strawberry Hub Surviving in Zombie Arena",
+		run = function()
+			loadstring(game:HttpGet("https://raw.githubusercontent.com/longhihilonghihi-hub/Dev-StrawberryHub-/refs/heads/main/Surviving-in-Zombie-Arena"))()
+		end
+	},
+	{
+		name = "Main Khá Bảnh Hub V3",
+		run = function()
+			loadstring(game:HttpGet("https://raw.githubusercontent.com/longhihilonghihi-hub/KhaBanhHubV3New/refs/heads/main/MainV3.lua.txt"))()
+		end
+	},
+	{
+		name = "Banana Hub Tiếng Việt",
+		run = function()
+			repeat wait() until game:IsLoaded() and game:GetService("Players").LocalPlayer
+			getgenv().Key = "916301d173c9193f0a"
+			loadstring(game:HttpGet("https://raw.githubusercontent.com/obiiyeuemmm/vthangsiitink/refs/heads/main/BananaHubTiengViet.lua"))()
+		end
+	},
+	{
+		name = "Banana Hub (Key: XyZpQrStUvWxYzAbCdEfGhIjKl)",
+		run = function()
+			repeat wait() until game:IsLoaded() and game:GetService("Players").LocalPlayer
+			getgenv().Key = "XyZpQrStUvWxYzAbCdEfGhIjKl"
+			loadstring(game:HttpGet("https://raw.githubusercontent.com/obiiyeuemmm/vthangsiitink/refs/heads/main/BananaHub.lua"))()
+		end
+	},
+	{
+		name = "Main Controll Ball Blue Lock",
+		run = function()
+			loadstring(game:HttpGet("https://raw.githubusercontent.com/longhihilonghihi-hub/Blue-Lock-Script/refs/heads/main/ConTroll-Ball"))()
+		end
+	},
+	{
+		name = "Main Tổng Hợp ComBack Trở Lại",
+		run = function()
+			loadstring(game:HttpGet("https://raw.githubusercontent.com/longhihilonghihi-hub/ScriptTongHop-/refs/heads/main/MainTongHop.lua"))()
+		end
+	},
+	{
+		name = "Main Banana Hub Comback Có Dịch Ngôn Ngữ",
+		run = function()
+			loadstring(game:HttpGet("https://raw.githubusercontent.com/longhihilonghihi-hub/BananaHub/refs/heads/main/CombackVersion"))()
+		end
+	},
+	{
+		name = "Main Aimbot Vip",
+		run = function()
+			loadstring(game:HttpGet("https://raw.githubusercontent.com/longhihilonghihi-hub/AimVipV1/refs/heads/main/111-V1.lua"))()
+		end
+	},
+	{
+		name = "Main Sát Thủ Thầm Lặng V2.5",
+		run = function()
+			loadstring(game:HttpGet("https://raw.githubusercontent.com/longhihilonghihi-hub/SatThuThamLang-V2.5/refs/heads/main/main"))()
+		end
+	},
+	{
+		name = "Main Tổng Hợp",
+		run = function()
+			loadstring(game:HttpGet("https://raw.githubusercontent.com/longhihilonghihi-hub/TongHopMain/refs/heads/main/main.lua"))()
+		end
+	},
+	{
+		name = "Main LongHiHi Hub (Lộc Tết) V4.1",
+		run = function()
+			loadstring(game:HttpGet("https://raw.githubusercontent.com/longhihilonghihi-hub/Devs-LongHiHiV4.1.0/refs/heads/main/MainV4.1.0"))()
+		end
+	},
+	{
+		name = "Main LongHiHi-Auto-Chest V1",
+		run = function()
+			loadstring(game:HttpGet("https://raw.githubusercontent.com/longhihilonghihi-hub/Auto-Chest/refs/heads/main/MainV1.Luau"))()
+		end
+	},
+}
+
+-- Màn hình Loading 20s hiện đại
+local loadingGui = Instance.new("ScreenGui")
+loadingGui.Name = "FullBlackoutLoadingUI"
+loadingGui.IgnoreGuiInset = true
+loadingGui.ResetOnSpawn = false
+loadingGui.DisplayOrder = 2147483647
+loadingGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+loadingGui.Parent = playerGui
+
+local blackScreen = Instance.new("Frame")
+blackScreen.Name = "BlackScreen"
+blackScreen.Size = UDim2.fromScale(1, 1)
+blackScreen.Position = UDim2.fromScale(0, 0)
+blackScreen.BackgroundColor3 = THEME.Bg
+blackScreen.BorderSizePixel = 0
+blackScreen.Active = true
+blackScreen.Parent = loadingGui
+
+local blockerButton = Instance.new("TextButton")
+blockerButton.Name = "InputBlocker"
+blockerButton.Size = UDim2.fromScale(1, 1)
+blockerButton.Position = UDim2.fromScale(0, 0)
+blockerButton.BackgroundTransparency = 1
+blockerButton.Text = ""
+blockerButton.AutoButtonColor = false
+blockerButton.Active = true
+blockerButton.ZIndex = 2
+blockerButton.Parent = blackScreen
+
+local contentBox = Instance.new("Frame")
+contentBox.Name = "ContentBox"
+contentBox.Size = UDim2.new(0.68, 0, 0.44, 0)
+contentBox.Position = UDim2.new(0.16, 0, 0.28, 0)
+contentBox.BackgroundColor3 = THEME.Card
+contentBox.BackgroundTransparency = 0.15
+contentBox.BorderSizePixel = 0
+contentBox.ZIndex = 5
+contentBox.Parent = blackScreen
+addCorner(contentBox, 18)
+addStroke(contentBox, THEME.Stroke, 1.2, 0.25)
+
+local percentLabel = Instance.new("TextLabel")
+percentLabel.Name = "PercentLabel"
+percentLabel.Size = UDim2.new(1, -32, 0, 58)
+percentLabel.Position = UDim2.new(0, 16, 0.1, 0)
+percentLabel.BackgroundTransparency = 1
+percentLabel.TextColor3 = THEME.Text
+percentLabel.TextScaled = true
+percentLabel.Font = Enum.Font.GothamBlack
+percentLabel.Text = "Loading... 1%"
+percentLabel.ZIndex = 6
+percentLabel.Parent = contentBox
+
+local statusLabel = Instance.new("TextLabel")
+statusLabel.Name = "StatusLabel"
+statusLabel.Size = UDim2.new(1, -32, 0, 28)
+statusLabel.Position = UDim2.new(0, 16, 0.36, 0)
+statusLabel.BackgroundTransparency = 1
+statusLabel.TextColor3 = THEME.SubText
+statusLabel.TextScaled = true
+statusLabel.Font = Enum.Font.GothamMedium
+statusLabel.Text = "Đang khởi tạo phiên..."
+statusLabel.ZIndex = 6
+statusLabel.Parent = contentBox
+
+local barTrack = Instance.new("Frame")
+barTrack.Name = "BarTrack"
+barTrack.Size = UDim2.new(0.84, 0, 0, 20)
+barTrack.Position = UDim2.new(0.08, 0, 0.56, 0)
+barTrack.BackgroundColor3 = THEME.Input
+barTrack.BorderSizePixel = 0
+barTrack.ZIndex = 6
+barTrack.Parent = contentBox
+addCorner(barTrack, 10)
+addStroke(barTrack, THEME.Stroke, 1, 0.5)
+
+local barFill = Instance.new("Frame")
+barFill.Name = "BarFill"
+barFill.Size = UDim2.new(0.01, 0, 1, 0)
+barFill.Position = UDim2.fromScale(0, 0)
+barFill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+barFill.BorderSizePixel = 0
+barFill.ZIndex = 7
+barFill.Parent = barTrack
+addCorner(barFill, 10)
+local barGradient = addGradient(barFill, THEME.AccentStart, THEME.AccentEnd, 0)
+
+blockerButton.MouseButton1Click:Connect(function()
+	statusLabel.Text = "Đang xử lý, vui lòng chờ..."
+end)
+
+local dots = { ".", "..", "..." }
+
+local function getStageText(pct)
+	if pct < 25 then
+		return "Đang tải dữ liệu hiển thị"
+	elseif pct < 55 then
+		return "Đang đồng bộ trạng thái"
+	elseif pct < 85 then
+		return "Đang xác minh kết nối"
+	else
+		return "Đang chuẩn bị hoàn tất"
+	end
+end
+
+-- Menu Script Tổng Hợp hiện đại + ẩn/mở lại nhanh không mất trạng thái
+local function runUnlockedScript()
+	local hubGui = Instance.new("ScreenGui")
+	hubGui.Name = "TongHopHubUI"
+	hubGui.ResetOnSpawn = false
+	hubGui.DisplayOrder = 2147483646
+	hubGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	hubGui.Parent = playerGui
+
+	local mainFrame = Instance.new("Frame")
+	mainFrame.Name = "MainFrame"
+	mainFrame.Size = UDim2.fromOffset(470, 360)
+	mainFrame.Position = UDim2.new(0.5, -205, 0.5, -170)
+	mainFrame.BackgroundColor3 = THEME.Card
+	mainFrame.BorderSizePixel = 0
+	mainFrame.Active = true
+	mainFrame.Draggable = true
+	mainFrame.Parent = hubGui
+	addCorner(mainFrame, 16)
+	addStroke(mainFrame, THEME.Stroke, 1.4, 0.15)
+
+	local toggleBtn = Instance.new("TextButton")
+	toggleBtn.Name = "ToggleHubBtn"
+	toggleBtn.Size = UDim2.fromOffset(62, 36)
+	toggleBtn.Position = UDim2.new(0.82, 0, 0.78, 0)
+	toggleBtn.BackgroundColor3 = THEME.Card
+	toggleBtn.TextColor3 = THEME.AccentStart
+	toggleBtn.Font = Enum.Font.GothamBold
+	toggleBtn.TextSize = 13
+	toggleBtn.Text = "Hub"
+	toggleBtn.Visible = false
+	toggleBtn.Active = true
+	toggleBtn.Draggable = true
+	toggleBtn.Parent = hubGui
+	addCorner(toggleBtn, 10)
+	addStroke(toggleBtn, THEME.AccentStart, 1.3, 0.15)
+
+	local header = Instance.new("Frame")
+	header.Name = "Header"
+	header.Size = UDim2.new(1, -24, 0, 44)
+	header.Position = UDim2.fromOffset(12, 10)
+	header.BackgroundColor3 = THEME.CardAlt
+	header.BorderSizePixel = 0
+	header.Parent = mainFrame
+	addCorner(header, 12)
+	addStroke(header, THEME.Stroke, 1, 0.45)
+
+	local accentBar = Instance.new("Frame")
+	accentBar.Size = UDim2.fromOffset(4, 22)
+	accentBar.Position = UDim2.fromOffset(12, 11)
+	accentBar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	accentBar.BorderSizePixel = 0
+	accentBar.Parent = header
+	addCorner(accentBar, 2)
+	addGradient(accentBar, THEME.AccentStart, THEME.AccentEnd, 90)
+
+	local titleLabel = Instance.new("TextLabel")
+	titleLabel.Size = UDim2.new(1, -135, 1, 0)
+	titleLabel.Position = UDim2.fromOffset(24, 0)
+	titleLabel.BackgroundTransparency = 1
+	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+	titleLabel.TextColor3 = THEME.Text
+	titleLabel.Font = Enum.Font.GothamBold
+	titleLabel.TextSize = 15
+	titleLabel.TextTruncate = Enum.TextTruncate.AtEnd
+	titleLabel.Text = "Menu Tổng Hợp (" .. #scriptsList .. ")"
+	titleLabel.Parent = header
+
+	local miniBtn = Instance.new("TextButton")
+	miniBtn.Size = UDim2.fromOffset(32, 28)
+	miniBtn.Position = UDim2.new(1, -104, 0.5, -14)
+	miniBtn.BackgroundColor3 = THEME.Input
+	miniBtn.TextColor3 = THEME.Text
+	miniBtn.Font = Enum.Font.GothamBold
+	miniBtn.TextSize = 15
+	miniBtn.Text = "-"
+	miniBtn.Parent = header
+	addCorner(miniBtn, 8)
+	addStroke(miniBtn, THEME.Stroke, 1, 0.4)
+
+	local hideBtn = Instance.new("TextButton")
+	hideBtn.Size = UDim2.fromOffset(60, 28)
+	hideBtn.Position = UDim2.new(1, -66, 0.5, -14)
+	hideBtn.BackgroundColor3 = THEME.Card
+	hideBtn.TextColor3 = THEME.AccentStart
+	hideBtn.Font = Enum.Font.GothamBold
+	hideBtn.TextSize = 12
+	hideBtn.Text = "Ẩn"
+	hideBtn.Parent = header
+	addCorner(hideBtn, 8)
+	addStroke(hideBtn, THEME.Stroke, 1, 0.35)
+
+	hideBtn.MouseButton1Click:Connect(function()
+		mainFrame.Visible = false
+		toggleBtn.Visible = true
+	end)
+
+	toggleBtn.MouseButton1Click:Connect(function()
+		mainFrame.Visible = true
+		toggleBtn.Visible = false
+	end)
+
+	local searchBox = Instance.new("TextBox")
+	searchBox.Name = "SearchBox"
+	searchBox.Size = UDim2.new(1, -24, 0, 34)
+	searchBox.Position = UDim2.fromOffset(12, 60)
+	searchBox.BackgroundColor3 = THEME.Input
+	searchBox.TextColor3 = THEME.Text
+	searchBox.PlaceholderText = "Tìm tên script nhanh..."
+	searchBox.PlaceholderColor3 = THEME.SubText
+	searchBox.Font = Enum.Font.Gotham
+	searchBox.TextSize = 13
+	searchBox.ClearTextOnFocus = false
+	searchBox.TextXAlignment = Enum.TextXAlignment.Left
+	searchBox.Text = ""
+	searchBox.Parent = mainFrame
+	addCorner(searchBox, 10)
+	local searchStroke = addStroke(searchBox, THEME.Stroke, 1, 0.4)
+
+	local searchPad = Instance.new("UIPadding")
+	searchPad.PaddingLeft = UDim.new(0, 10)
+	searchPad.PaddingRight = UDim.new(0, 10)
+	searchPad.Parent = searchBox
+
+	searchBox.Focused:Connect(function()
+		searchStroke.Color = THEME.AccentStart
+		searchStroke.Transparency = 0
+	end)
+	searchBox.FocusLost:Connect(function()
+		searchStroke.Color = THEME.Stroke
+		searchStroke.Transparency = 0.4
+	end)
+
+	local statusText = Instance.new("TextLabel")
+	statusText.Size = UDim2.new(1, -24, 0, 20)
+	statusText.Position = UDim2.fromOffset(12, 98)
+	statusText.BackgroundTransparency = 1
+	statusText.TextXAlignment = Enum.TextXAlignment.Left
+	statusText.TextColor3 = THEME.SubText
+	statusText.Font = Enum.Font.GothamMedium
+	statusText.TextSize = 12
+	statusText.TextTruncate = Enum.TextTruncate.AtEnd
+	statusText.Text = "Đã mở khóa • Chọn script để chạy"
+	statusText.Parent = mainFrame
+
+	local scrollFrame = Instance.new("ScrollingFrame")
+	scrollFrame.Size = UDim2.new(1, -24, 1, -132)
+	scrollFrame.Position = UDim2.fromOffset(12, 122)
+	scrollFrame.BackgroundColor3 = THEME.Input
+	scrollFrame.BorderSizePixel = 0
+	scrollFrame.ScrollBarThickness = 5
+	scrollFrame.ScrollBarImageColor3 = THEME.AccentEnd
+	scrollFrame.Parent = mainFrame
+	addCorner(scrollFrame, 12)
+	addStroke(scrollFrame, THEME.Stroke, 1, 0.45)
+
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 7)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = scrollFrame
+
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0, 8)
+	pad.PaddingBottom = UDim.new(0, 8)
+	pad.PaddingLeft = UDim.new(0, 8)
+	pad.PaddingRight = UDim.new(0, 8)
+	pad.Parent = scrollFrame
+
+	local itemButtons = {}
+
+	for index, item in ipairs(scriptsList) do
+		local btn = Instance.new("TextButton")
+		btn.Name = "ScriptItem_" .. index
+		btn.LayoutOrder = index
+		btn.Size = UDim2.new(1, -4, 0, 38)
+		btn.BackgroundColor3 = THEME.CardAlt
+		btn.TextColor3 = THEME.Text
+		btn.Font = Enum.Font.GothamSemibold
+		btn.TextSize = 13
+		btn.TextXAlignment = Enum.TextXAlignment.Left
+		btn.TextTruncate = Enum.TextTruncate.AtEnd
+		btn.Text = string.format("  #%02d  %s", index, item.name)
+		btn.Parent = scrollFrame
+		addCorner(btn, 9)
+		local btnStroke = addStroke(btn, THEME.Stroke, 1, 0.55)
+
+		btn.MouseEnter:Connect(function()
+			btn.BackgroundColor3 = Color3.fromRGB(36, 46, 66)
+			btnStroke.Color = THEME.AccentStart
+			btnStroke.Transparency = 0.1
+		end)
+		btn.MouseLeave:Connect(function()
+			btn.BackgroundColor3 = THEME.CardAlt
+			btnStroke.Color = THEME.Stroke
+			btnStroke.Transparency = 0.55
+		end)
+
+		btn.MouseButton1Click:Connect(function()
+			statusText.TextColor3 = THEME.Warning
+			statusText.Text = "Đang chạy: " .. item.name
+			local ok, err = pcall(item.run)
+			if not ok then
+				statusText.TextColor3 = THEME.Danger
+				statusText.Text = "Lỗi khi chạy: " .. tostring(err)
+				warn("[TongHopHubUI] Lỗi khi chạy " .. item.name .. ":", err)
+			else
+				statusText.TextColor3 = THEME.Success
+				statusText.Text = "Đã gọi script: " .. item.name
+			end
+		end)
+
+		table.insert(itemButtons, {
+			button = btn,
+			lowerName = string.lower(item.name),
+		})
+	end
+
+	local function refreshFilter()
+		local q = string.lower((searchBox.Text:match("^%s*(.-)%s*$") or ""))
+		for _, entry in ipairs(itemButtons) do
+			entry.button.Visible = (q == "") or (string.find(entry.lowerName, q, 1, true) ~= nil)
+		end
+	end
+
+	searchBox:GetPropertyChangedSignal("Text"):Connect(refreshFilter)
+
+	layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+		scrollFrame.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y + 16)
+	end)
+
+	local minimized = false
+	miniBtn.MouseButton1Click:Connect(function()
+		minimized = not minimized
+		searchBox.Visible = not minimized
+		statusText.Visible = not minimized
+		scrollFrame.Visible = not minimized
+		miniBtn.Text = minimized and "+" or "-"
+		TweenService:Create(
+			mainFrame,
+			TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Size = minimized and UDim2.fromOffset(470, 64) or UDim2.fromOffset(470, 360) }
+		):Play()
+	end)
+end
+
+-- Bảng Get Key hiện đại + tự lưu key khi xác nhận đúng
+local function openKeySystem()
+	local saved = loadSavedKey()
+	if saved == REQUIRED_KEY then
+		runUnlockedScript()
+		return
+	end
+
+	local keyGui = Instance.new("ScreenGui")
+	keyGui.Name = "KeySystemUI"
+	keyGui.IgnoreGuiInset = true
+	keyGui.ResetOnSpawn = false
+	keyGui.DisplayOrder = 2147483647
+	keyGui.Parent = playerGui
+
+	local backdrop = Instance.new("Frame")
+	backdrop.Size = UDim2.fromScale(1, 1)
+	backdrop.BackgroundColor3 = Color3.fromRGB(5, 7, 12)
+	backdrop.BackgroundTransparency = 0.35
+	backdrop.BorderSizePixel = 0
+	backdrop.Parent = keyGui
+
+	local card = Instance.new("Frame")
+	card.Name = "KeyCard"
+	card.Size = UDim2.fromOffset(390, 258)
+	card.Position = UDim2.new(0.5, -195, 0.5, -129)
+	card.BackgroundColor3 = THEME.Card
+	card.BorderSizePixel = 0
+	card.Active = true
+	card.Draggable = true
+	card.Parent = backdrop
+	addCorner(card, 16)
+	addStroke(card, THEME.Stroke, 1.4, 0.15)
+
+	local topAccent = Instance.new("Frame")
+	topAccent.Size = UDim2.new(1, -24, 0, 4)
+	topAccent.Position = UDim2.fromOffset(12, 10)
+	topAccent.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	topAccent.BorderSizePixel = 0
+	topAccent.Parent = card
+	addCorner(topAccent, 2)
+	addGradient(topAccent, THEME.AccentStart, THEME.AccentEnd, 0)
+
+	local heading = Instance.new("TextLabel")
+	heading.Size = UDim2.new(1, -120, 0, 30)
+	heading.Position = UDim2.fromOffset(14, 20)
+	heading.BackgroundTransparency = 1
+	heading.TextXAlignment = Enum.TextXAlignment.Left
+	heading.TextColor3 = THEME.Text
+	heading.Font = Enum.Font.GothamBold
+	heading.TextSize = 18
+	heading.Text = "GET KEY HUB"
+	heading.Parent = card
+
+	local badge = Instance.new("TextLabel")
+	badge.Size = UDim2.fromOffset(82, 24)
+	badge.Position = UDim2.new(1, -96, 0, 23)
+	badge.BackgroundColor3 = THEME.CardAlt
+	badge.TextColor3 = THEME.AccentStart
+	badge.Font = Enum.Font.GothamBold
+	badge.TextSize = 11
+	badge.Text = "V2.0 • KEY"
+	badge.Parent = card
+	addCorner(badge, 8)
+	addStroke(badge, THEME.Stroke, 1, 0.4)
+
+	local subTitle = Instance.new("TextLabel")
+	subTitle.Size = UDim2.new(1, -28, 0, 18)
+	subTitle.Position = UDim2.fromOffset(14, 48)
+	subTitle.BackgroundTransparency = 1
+	subTitle.TextXAlignment = Enum.TextXAlignment.Left
+	subTitle.TextColor3 = THEME.SubText
+	subTitle.Font = Enum.Font.Gotham
+	subTitle.TextSize = 12
+	subTitle.Text = "Nhập đúng key sẽ tự lưu cho lần mở sau"
+	subTitle.Parent = card
+
+	local inputBox = Instance.new("TextBox")
+	inputBox.Name = "KeyInput"
+	inputBox.Size = UDim2.new(1, -28, 0, 42)
+	inputBox.Position = UDim2.fromOffset(14, 74)
+	inputBox.BackgroundColor3 = THEME.Input
+	inputBox.TextColor3 = THEME.Text
+	inputBox.PlaceholderText = "Dán hoặc nhập key tại đây..."
+	inputBox.PlaceholderColor3 = Color3.fromRGB(115, 128, 154)
+	inputBox.Font = Enum.Font.GothamMedium
+	inputBox.TextSize = 14
+	inputBox.ClearTextOnFocus = false
+	inputBox.TextXAlignment = Enum.TextXAlignment.Left
+	inputBox.Text = saved or ""
+	inputBox.Parent = card
+	addCorner(inputBox, 10)
+	local inputStroke = addStroke(inputBox, THEME.Stroke, 1.1, 0.35)
+
+	local inputPad = Instance.new("UIPadding")
+	inputPad.PaddingLeft = UDim.new(0, 12)
+	inputPad.PaddingRight = UDim.new(0, 12)
+	inputPad.Parent = inputBox
+
+	inputBox.Focused:Connect(function()
+		inputStroke.Color = THEME.AccentStart
+		inputStroke.Transparency = 0
+	end)
+	inputBox.FocusLost:Connect(function()
+		inputStroke.Color = THEME.Stroke
+		inputStroke.Transparency = 0.35
+	end)
+
+	local copyLinkBtn = Instance.new("TextButton")
+	copyLinkBtn.Name = "CopyKeyBtn"
+	copyLinkBtn.Size = UDim2.new(0.48, -17, 0, 40)
+	copyLinkBtn.Position = UDim2.fromOffset(14, 128)
+	copyLinkBtn.BackgroundColor3 = THEME.CardAlt
+	copyLinkBtn.TextColor3 = THEME.Text
+	copyLinkBtn.Font = Enum.Font.GothamBold
+	copyLinkBtn.TextSize = 13
+	copyLinkBtn.Text = "Sao chép key"
+	copyLinkBtn.Parent = card
+	addCorner(copyLinkBtn, 10)
+	addStroke(copyLinkBtn, THEME.Stroke, 1, 0.35)
+
+	local submitBtn = Instance.new("TextButton")
+	submitBtn.Name = "SubmitKeyBtn"
+	submitBtn.Size = UDim2.new(0.52, -17, 0, 40)
+	submitBtn.Position = UDim2.new(0.48, 3, 0, 128)
+	submitBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	submitBtn.TextColor3 = Color3.fromRGB(10, 14, 22)
+	submitBtn.Font = Enum.Font.GothamBold
+	submitBtn.TextSize = 13
+	submitBtn.Text = "Xác nhận key"
+	submitBtn.Parent = card
+	addCorner(submitBtn, 10)
+	addGradient(submitBtn, THEME.AccentStart, THEME.AccentEnd, 0)
+
+	local msgLabel = Instance.new("TextLabel")
+	msgLabel.Name = "StatusMsg"
+	msgLabel.Size = UDim2.new(1, -28, 0, 66)
+	msgLabel.Position = UDim2.fromOffset(14, 178)
+	msgLabel.BackgroundColor3 = THEME.Input
+	msgLabel.BackgroundTransparency = 0.35
+	msgLabel.TextColor3 = saved and THEME.Warning or THEME.SubText
+	msgLabel.Font = Enum.Font.GothamMedium
+	msgLabel.TextSize = 12
+	msgLabel.TextWrapped = true
+	msgLabel.Text = saved
+		and "Key đã lưu không khớp key hiện tại. Nhập key mới hoặc bấm 'Sao chép key'."
+		or ("Bấm 'Sao chép key' để lấy link: " .. GET_KEY_URL)
+	msgLabel.Parent = card
+	addCorner(msgLabel, 10)
+	addStroke(msgLabel, THEME.Stroke, 1, 0.55)
+
+	local msgPad = Instance.new("UIPadding")
+	msgPad.PaddingLeft = UDim.new(0, 8)
+	msgPad.PaddingRight = UDim.new(0, 8)
+	msgPad.Parent = msgLabel
+
+	local wrongAttempts = 0
+	local isLocked = false
+
+	copyLinkBtn.MouseButton1Click:Connect(function()
+		local clip = setclipboard or toclipboard
+		if clip and pcall(clip, GET_KEY_URL) then
+			msgLabel.TextColor3 = THEME.Success
+			msgLabel.Text = "Đã sao chép link:\n" .. GET_KEY_URL
+		else
+			msgLabel.TextColor3 = THEME.Warning
+			msgLabel.Text = "Link lấy key:\n" .. GET_KEY_URL
+		end
+	end)
+
+	submitBtn.MouseButton1Click:Connect(function()
+		if isLocked then return end
+
+		local entered = string.gsub(inputBox.Text, "^%s*(.-)%s*$", "%1")
+		if entered == REQUIRED_KEY then
+			saveKeyValue(entered)
+			msgLabel.TextColor3 = THEME.Success
+			msgLabel.Text = "Key hợp lệ & đã lưu! Đang mở menu..."
+			task.wait(0.35)
+			keyGui:Destroy()
+			runUnlockedScript()
+			return
+		end
+
+		clearSavedKey()
+		wrongAttempts += 1
+		local left = MAX_WRONG_ATTEMPTS - wrongAttempts
+
+		if left > 0 then
+			msgLabel.TextColor3 = THEME.Danger
+			msgLabel.Text = string.format("Key không đúng! Còn %d lần thử.", left)
+		else
+			isLocked = true
+			submitBtn.Active = false
+			inputBox.TextEditable = false
+			msgLabel.TextColor3 = THEME.Danger
+
+			for s = COOLDOWN_SECONDS, 1, -1 do
+				msgLabel.Text = string.format("Sai quá nhiều lần! Thử lại sau %ds...", s)
+				task.wait(1)
+			end
+
+			wrongAttempts = 0
+			isLocked = false
+			submitBtn.Active = true
+			inputBox.TextEditable = true
+			msgLabel.TextColor3 = THEME.SubText
+			msgLabel.Text = "Đã mở khóa nhập lại. Bấm 'Sao chép key' nếu cần link."
+		end
+	end)
+end
+
+-- Bước 1: Chạy từ 1% đến 99% trong 5 giây đầu
+local startVal = 1
+local endVal = 99
+local stepCount = endVal - startVal
+local stepInterval = LOAD_DURATION / stepCount
+
+for i = startVal, endVal do
+	local dot = dots[((i - 1) % #dots) + 1]
+	percentLabel.Text = string.format("Loading%s %d%%", dot, i)
+	statusLabel.Text = getStageText(i) .. dot
+
+	local goalSize = UDim2.new(math.clamp(i / 100, 0.01, 0.99), 0, 1, 0)
+	local tw = TweenService:Create(
+		barFill,
+		TweenInfo.new(math.min(stepInterval * 0.85, 0.12), Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = goalSize }
+	)
+	tw:Play()
+
+	task.wait(stepInterval)
+end
+
+-- Bước 2: Dừng ở 99% và chờ thêm 15 giây (tổng cộng 20 giây)
+percentLabel.Text = "Loading... 99%"
+statusLabel.Text = "Đang chờ phản hồi cuối cùng..."
+barGradient.Color = ColorSequence.new(THEME.Warning, Color3.fromRGB(251, 146, 60))
+
+for secLeft = WAIT_AT_99, 1, -1 do
+	local dot = dots[((WAIT_AT_99 - secLeft) % #dots) + 1]
+	percentLabel.Text = string.format("Loading%s 99%%", dot)
+	statusLabel.Text = "Đang giữ phiên chờ xác nhận" .. dot
+	task.wait(1)
+end
+
+-- Giây thứ 20: Tắt màn hình loading và bật bảng Get Key (hoặc tự mở menu nếu đã lưu key đúng)
+if loadingGui and loadingGui.Parent then
+	loadingGui:Destroy()
+end
+
+openKeySystem()
